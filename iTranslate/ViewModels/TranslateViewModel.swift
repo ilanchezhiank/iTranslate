@@ -86,7 +86,7 @@ final class TranslateViewModel {
         phase = .translating
         // Setting a new configuration (or invalidating) re-triggers the view's translationTask.
         if configuration == nil {
-//            configuration = .init(source: nil, target: targetLanguage)
+//            let source = Locale.Language(identifier: "en")
             configuration = .init(source: nil, target: targetLanguage.language)
         } else {
             configuration?.invalidate()
