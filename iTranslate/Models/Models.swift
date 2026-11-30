@@ -24,7 +24,7 @@ struct ValidationResult: Equatable {
     var suggestedCorrection: String
 }
 
-struct AppLanguage: Identifiable, Hashable {
+nonisolated struct AppLanguage: Identifiable, Hashable {
     let language: Locale.Language
     // maximalIdentifier is unique (e.g. distinguishes zh-Hans / zh-Hant) and round-trips for persistence
     var id: String { language.maximalIdentifier }
