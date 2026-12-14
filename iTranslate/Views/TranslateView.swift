@@ -5,12 +5,15 @@
 //  Created by Ilanchezhian Kuppusamy on 05/10/26.
 //
 
+import PhotosUI
 import SwiftUI
 import Translation
 
 struct TranslateView: View {
     @Environment(HistoryViewModel.self) private var history
     @State private var viewModel: TranslateViewModel?
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var showCamera = false
 
     var body: some View {
         NavigationStack {
@@ -45,6 +48,23 @@ struct TranslateView: View {
         .translationTask(vm.configuration) { session in
             await vm.runTranslation(with: session)
         }
+        .onChange(of: pickerItem) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    await vm.extractText(from: data)
+                } else {
+                    vm.reportImageLoadFailure()
+                }
+                pickerItem = nil   // allows re-picking the same photo
+            }
+        }
+        .fullScreenCover(isPresented: $showCamera) {
+            CameraPicker { image in
+                Task { await vm.handleCapturedImage(image) }
+            }
+            .ignoresSafeArea()
+        }
     }
 
     // MARK: Subviews
@@ -58,29 +78,42 @@ struct TranslateView: View {
                     .frame(minHeight: 140)
                     .scrollContentBackground(.hidden)
                 if vm.inputText.isEmpty {
-                    Text("Type or tap the mic and speak…")
+                    Text("Type, speak, or scan a photo…")
                         .foregroundStyle(.tertiary)
                         .padding(.top, 8).padding(.leading, 5)
                         .allowsHitTesting(false)
                 }
             }
-            HStack {
+            
+            HStack(spacing: 18) {
+                PhotosPicker(selection: $pickerItem, matching: .images) {
+                    Image(systemName: "photo.on.rectangle.angled")
+                        .font(.system(size: 28))
+                }
+                .accessibilityLabel("Choose photo")
+
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button { showCamera = true } label: {
+                        Image(systemName: "camera.fill").font(.system(size: 28))
+                    }
+                    .accessibilityLabel("Take photo")
+                }
+
+                if vm.isExtractingText { ProgressView() }
+
                 Spacer()
+
                 Button {
                     vm.toggleRecording()
                 } label: {
-                    Image(
-                        systemName: vm.isRecording
-                            ? "stop.circle.fill" : "mic.circle.fill"
-                    )
-                    .font(.system(size: 36))
-                    .symbolEffect(.pulse, isActive: vm.isRecording)
-                    .foregroundStyle(vm.isRecording ? .red : .accentColor)
+                    Image(systemName: vm.isRecording ? "stop.circle.fill" : "mic.circle.fill")
+                        .font(.system(size: 36))
+                        .symbolEffect(.pulse, isActive: vm.isRecording)
+                        .foregroundStyle(vm.isRecording ? .red : .accentColor)
                 }
-                .accessibilityLabel(
-                    vm.isRecording ? "Stop dictation" : "Start dictation"
-                )
+                .accessibilityLabel(vm.isRecording ? "Stop dictation" : "Start dictation")
             }
+            .disabled(vm.isExtractingText)
         }
         .padding()
         .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 16))

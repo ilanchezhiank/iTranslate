@@ -19,6 +19,7 @@ final class TranslateViewModel {
     // Input state
     var inputText = ""
     var isRecording = false
+    var isExtractingText = false
     private(set) var phase: Phase = .idle
 
     //    // Language (Spanish for now; swap for a picker later)
@@ -27,6 +28,7 @@ final class TranslateViewModel {
     private(set) var targetLanguage: AppLanguage
     private(set) var availableLanguages: [AppLanguage]
     private let languageService: LanguageServicing
+    private let textRecognizer: TextRecognizing
     private static let languageKey = "targetLanguageID"
 
     /// Drives the `.translationTask` modifier in the view.
@@ -42,12 +44,14 @@ final class TranslateViewModel {
         validator: ValidationServicing = ValidationService(),
         speech: SpeechRecognitionService = SpeechRecognitionService(),
         languageService: LanguageServicing = LanguageService(),
+        textRecognizer: TextRecognizing = TextRecognitionService(),
         onComplete: @escaping (TranslationRecord) -> Void = { _ in }
     ) {
         self.translator = translator
         self.validator = validator
         self.speech = speech
         self.languageService = languageService
+        self.textRecognizer = textRecognizer
         self.onComplete = onComplete
 
         let saved =
@@ -70,7 +74,7 @@ final class TranslateViewModel {
     var isBusy: Bool { phase == .translating || phase == .validating }
     var canTranslate: Bool {
         !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !isBusy
+            && !isBusy && !isExtractingText
     }
 
     // MARK: Translate
@@ -159,6 +163,39 @@ final class TranslateViewModel {
         speech.stop()
         isRecording = false
     }
+
+    // MARK: Image
+
+    func extractText(from imageData: Data) async {
+        stopRecording()
+        isExtractingText = true
+        defer { isExtractingText = false }
+        do {
+            let text = try await textRecognizer.recognizeText(in: imageData)
+            guard !text.isEmpty else {
+                phase = .failed(AppError.noTextFound.localizedDescription)
+                return
+            }
+            inputText = text
+            phase = .idle
+        } catch {
+            phase = .failed(error.localizedDescription)
+        }
+    }
+
+    func handleCapturedImage(_ image: UIImage) async {
+        guard let data = image.jpegData(compressionQuality: 0.9) else {
+            reportImageLoadFailure()
+            return
+        }
+        await extractText(from: data)
+    }
+
+    func reportImageLoadFailure() {
+        phase = .failed(AppError.imageLoadFailed.localizedDescription)
+    }
+    
+    // MARK: -
 
     func loadLanguages() async {
         let languages = await languageService.supportedLanguages()

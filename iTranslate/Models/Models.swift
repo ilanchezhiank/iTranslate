@@ -51,13 +51,16 @@ enum AppError: LocalizedError {
     case emptyInput
     case modelUnavailable(String)
     case speechPermissionDenied
+    case noTextFound
+    case imageLoadFailed
 
     var errorDescription: String? {
         switch self {
         case .emptyInput: "Please enter or dictate some text first."
         case .modelUnavailable(let reason): "Apple Intelligence is unavailable: \(reason)"
         case .speechPermissionDenied: "Microphone or speech recognition permission was denied. Enable it in Settings."
+        case .noTextFound: "No text was found in the image."
+        case .imageLoadFailed: "The image couldn't be loaded."
         }
     }
 }
-
